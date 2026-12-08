@@ -1,5 +1,6 @@
 // CampusMap.cpp
 #include "CampusMap.h"
+#include "GameConfig.h"
 
 CampusMap::CampusMap(const sf::FloatRect& bounds) : bounds_(bounds) {}
 
@@ -31,8 +32,8 @@ bool CampusMap::isWalkable(const sf::FloatRect& area) const {
 }
 
 CampusMap CampusMap::createDefaultCampus() {
-    // Map covers the window below the 48 px HUD bar: x 0..1024, y 48..768
-    CampusMap map(sf::FloatRect(0.f, 48.f, 1024.f, 720.f));
+    // World is 1024 x 768 art pixels; the camera shows a 512 x 384 window onto it.
+    CampusMap map(sf::FloatRect(0.f, 0.f, 1024.f, 768.f));
 
     // Landmarks (simplified placeholders, not exact copies of the real campus)
     map.addLandmark({"Admin Block",    sf::FloatRect( 80.f, 100.f, 220.f, 120.f), sf::Color(190, 120,  90), true});
@@ -73,7 +74,9 @@ void CampusMap::draw(sf::RenderTarget& target, const sf::Font& font) const {
         r.setOutlineThickness(2.f);
         target.draw(r);
 
-        sf::Text label(lm.name, font, 18);
+        // drawn at 2x size and scaled down so it is pixel-exact on screen at the camera zoom
+        sf::Text label(lm.name, font, 10 * GameConfig::VIEW_ZOOM);
+        label.setScale(1.f / GameConfig::VIEW_ZOOM, 1.f / GameConfig::VIEW_ZOOM);
         label.setFillColor(sf::Color::White);
         label.setOutlineColor(sf::Color::Black);
         label.setOutlineThickness(1.f);

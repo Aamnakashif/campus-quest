@@ -3,49 +3,32 @@
 #include "LevelData.h"
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <stdexcept>
 
-namespace {
 
-// Tries the project's font first, then common system fonts, so the game works
-// on a fresh Windows machine (Arial is always installed there).
-bool loadFontFromKnownLocations(sf::Font& font) {
-    const char* candidates[] = {
-        "assets/fonts/font.ttf",
-        "../assets/fonts/font.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        "C:/Windows/Fonts/segoeui.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/Library/Fonts/Arial.ttf",
-    };
-    for (const char* path : candidates) {
-        if (!std::filesystem::exists(path)) {
-            continue;   // skip silently so SFML does not print errors for missing candidates
-        }
-        if (font.loadFromFile(path)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-}  // namespace
 
 Game::Game()
     : window_(sf::VideoMode(WINDOW_WIDTH, WINDOW_HEIGHT), "Campus Quest - A COMSATS Scavenger Hunt",
               sf::Style::Titlebar | sf::Style::Close),
       state_(GameState::Menu),
       map_(CampusMap::createDefaultCampus()),
-      player_(LevelData::PLAYER_START),
-      scoreManager_("best_score.txt"),
+      camera_(sf::Vector2f(GameConfig::VIEW_WIDTH, GameConfig::VIEW_HEIGHT), map_.getBounds(),
+              GameConfig::CAMERA_SMOOTHING),
+      player_(LevelData::PLAYER_START, GameConfig::PLAYER_SPEED, GameConfig::PLAYER_HITBOX_W,
+              GameConfig::PLAYER_HITBOX_H),
+      scoreManager_(AssetManager::saveFilePath("best_score.txt").string()),
       timeRemaining_(LevelData::ROUND_SECONDS),
       requiredFound_(0),
       requiredTotal_(0),
-      messageTimer_(0.f) {
-    if (!loadFontFromKnownLocations(font_)) {
+      messageTimer_(0.f),
+      showDebug_(false),
+      lastDt_(0.f) {
+    if (!assets_.loadFont(font_)) {
         throw std::runtime_error("Could not load a font. Put a .ttf file at assets/fonts/font.ttf");
     }
+    // the world is drawn in the part of the window below the HUD bar
+    const float hudRatio = GameConfig::HUD_HEIGHT / static_cast<float>(GameConfig::WINDOW_HEIGHT);
+    camera_.setViewport(sf::FloatRect(0.f, hudRatio, 1.f, 1.f - hudRatio));
     window_.setFramerateLimit(60);
     scoreManager_.loadBestScore();
     if (!scoreManager_.getLastError().empty()) {
@@ -59,6 +42,7 @@ void Game::run() {
     while (window_.isOpen()) {
         // clamp dt so a window drag or lag spike cannot teleport the player through walls
         const float dt = std::min(clock.restart().asSeconds(), 0.05f);
+        lastDt_ = dt;
         processEvents();
         update(dt);
         render();
@@ -80,6 +64,10 @@ void Game::processEvents() {
             continue;
         }
         const sf::Keyboard::Key key = event.key.code;
+        if (key == sf::Keyboard::F3) {
+            showDebug_ = !showDebug_;
+            continue;
+        }
         switch (state_) {
             case GameState::Menu:
                 if (key == sf::Keyboard::Enter) startRound();
@@ -113,6 +101,7 @@ void Game::updatePlaying(float dt) {
     }
 
     player_.move(readDirection(), dt, map_);
+    camera_.update(player_.getPosition(), dt);
 
     for (const auto& item : collectibles_) {
         if (!item->isCollected() && player_.getBounds().intersects(item->getBounds())) {
@@ -153,6 +142,7 @@ void Game::startRound() {
     timeRemaining_ = LevelData::ROUND_SECONDS;
     scoreManager_.resetScore();
     player_.reset(LevelData::PLAYER_START);
+    camera_.snapTo(player_.getPosition());
     message_.clear();
     messageTimer_ = 0.f;
     state_ = GameState::Playing;
@@ -187,6 +177,9 @@ void Game::render() {
         case GameState::Paused:  renderWorld(); renderHud(); renderPaused(); break;
         case GameState::Results: renderResults(); break;
     }
+    if (showDebug_ && (state_ == GameState::Playing || state_ == GameState::Paused)) {
+        renderDebug();
+    }
     window_.display();
 }
 
@@ -208,11 +201,48 @@ void Game::renderMenu() {
 }
 
 void Game::renderWorld() {
+    camera_.apply(window_);          // world is drawn in world pixels through the camera
     map_.draw(window_, font_);
     for (const auto& item : collectibles_) {
         item->draw(window_);         // polymorphic: TimeBonus draws an extra ring
     }
     player_.draw(window_);
+    if (showDebug_) {
+        renderDebugWorld();
+    }
+    Camera::resetView(window_);      // HUD and menus are drawn in screen pixels
+}
+
+// F3, inside the camera view: collision rectangles (red) and the player's feet hitbox (yellow).
+void Game::renderDebugWorld() {
+    auto outline = [this](const sf::FloatRect& r, sf::Color colour) {
+        sf::RectangleShape box(sf::Vector2f(r.width, r.height));
+        box.setPosition(r.left, r.top);
+        box.setFillColor(sf::Color::Transparent);
+        box.setOutlineColor(colour);
+        box.setOutlineThickness(-1.f);   // inside the rectangle, 1 art pixel
+        window_.draw(box);
+    };
+    for (const sf::FloatRect& o : map_.getObstacles()) {
+        outline(o, sf::Color(255, 60, 60));
+    }
+    outline(player_.getBounds(), sf::Color(255, 240, 0));
+}
+
+void Game::renderDebug() {
+    const sf::Vector2f p = player_.getPosition();
+    const sf::Vector2f c = camera_.getCenter();
+    const int fps = lastDt_ > 0.f ? static_cast<int>(std::lround(1.f / lastDt_)) : 0;
+    sf::Text t("FPS " + std::to_string(fps) +
+               "  player " + std::to_string(static_cast<int>(p.x)) + "," + std::to_string(static_cast<int>(p.y)) +
+               "  camera " + std::to_string(static_cast<int>(c.x)) + "," + std::to_string(static_cast<int>(c.y)) +
+               "  assets " + (assets_.assetsFound() ? "found" : "NOT found"),
+               font_, 16);
+    t.setFillColor(sf::Color(255, 255, 255));
+    t.setOutlineColor(sf::Color::Black);
+    t.setOutlineThickness(1.f);
+    t.setPosition(8.f, static_cast<float>(WINDOW_HEIGHT) - 28.f);
+    window_.draw(t);
 }
 
 void Game::renderHud() {

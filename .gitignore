@@ -1,0 +1,17 @@
+# build output
+build/
+*.o
+*.exe
+*.dll
+
+# runtime / test files
+best_score.txt
+test_best_score.tmp
+
+# editor
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+
+# large reference photos (kept locally, never shipped with the game)
+references/

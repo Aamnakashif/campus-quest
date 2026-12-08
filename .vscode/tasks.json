@@ -1,0 +1,41 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Campus Quest",
+      "type": "shell",
+      "command": "${workspaceFolder}\\build.bat",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Run Campus Quest",
+      "type": "shell",
+      "command": "${workspaceFolder}\\build\\CampusQuest.exe",
+      "options": { "cwd": "${workspaceFolder}\\build" },
+      "dependsOn": "Build Campus Quest",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run logic tests",
+      "type": "shell",
+      "command": "${workspaceFolder}\\build\\logic_tests.exe",
+      "options": { "cwd": "${workspaceFolder}\\build" },
+      "dependsOn": "Build Campus Quest",
+      "problemMatcher": []
+    },
+    {
+      "label": "Configure CMake",
+      "type": "shell",
+      "command": "cmake -S . -B build-cmake -G \"MinGW Makefiles\" -DSFML_DIR=C:/SFML-2.6.2/lib/cmake/SFML",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build with CMake",
+      "type": "shell",
+      "command": "cmake --build build-cmake -j 4",
+      "dependsOn": "Configure CMake",
+      "problemMatcher": ["$gcc"]
+    }
+  ]
+}
