@@ -3,8 +3,10 @@
 #include <stdexcept>
 #include <utility>
 
-TimeBonus::TimeBonus(std::string name, sf::Vector2f position, float seconds)
-    : Collectible(std::move(name), position), seconds_(seconds) {
+TimeBonus::TimeBonus(std::string name, sf::Vector2f position, float seconds, bool required)
+    : Collectible(std::move(name), position),
+      seconds_(seconds),
+      required_(required) {
     if (seconds_ <= 0.f) {
         throw std::invalid_argument("TimeBonus: seconds must be positive");
     }
@@ -15,17 +17,18 @@ void TimeBonus::applyEffect(IGameContext& context) {
     context.showMessage(getName() + " +" + std::to_string(static_cast<int>(seconds_)) + " seconds");
 }
 
-void TimeBonus::draw(sf::RenderTarget& target) const {
+void TimeBonus::draw(sf::RenderTarget& target, const AssetManager* assets) const {
     if (isCollected()) {
         return;
     }
-    Collectible::draw(target);   // normal circle first
+    Collectible::draw(target, assets);
 
-    // extra ring so time bonuses look different from point items
-    const float ringRadius = getRadius() + 6.f;
+    // Extra cyan ring so time bonuses are visually distinct from point items
+    const float ringRadius = getRadius() + 7.f;
     sf::CircleShape ring(ringRadius);
+    ring.setScale(1.f, 0.55f);
     ring.setOrigin(ringRadius, ringRadius);
-    ring.setPosition(getPosition());
+    ring.setPosition(getPosition().x, getPosition().y + 8.f);
     ring.setFillColor(sf::Color::Transparent);
     ring.setOutlineColor(getColor());
     ring.setOutlineThickness(2.f);
