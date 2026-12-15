@@ -1,43 +1,32 @@
 // AssetManager.h
-// Finds the "assets" folder relative to the executable (not the current working directory),
-// loads fonts and textures, and gives the path for files the game writes (best score).
-// This is why the game still works when started by double-click from any folder.
+// Loads and caches SFML textures so sprites share textures in memory.
+// Demonstrates: encapsulation, resource management (RAII), and separation of assets from logic.
 #pragma once
-#include <filesystem>
-#include <map>
-#include <string>
 #include <SFML/Graphics.hpp>
+#include <string>
+#include <unordered_map>
 
 class AssetManager {
 public:
-    // Looks for an "assets" folder in startDir and up to 4 parent folders; if none is found,
-    // the working directory is searched the same way (when searchWorkingDirectory is true).
-    // Never throws: a missing assets folder is reported when something is actually loaded.
-    explicit AssetManager(std::filesystem::path startDir = executableDirectory(),
-                          bool searchWorkingDirectory = true);
+    AssetManager() = default;
 
-    static std::filesystem::path executableDirectory();
+    // Loads a texture from relativePath (trying "." and ".." prefixes) and stores it under key.
+    // Returns false if the file cannot be found or loaded; never throws.
+    bool loadTexture(const std::string& key, const std::string& relativePath, bool smooth = true);
 
-    bool assetsFound() const { return found_; }
-    const std::filesystem::path& root() const { return root_; }   // folder that contains "assets"
+    bool hasTexture(const std::string& key) const;
 
-    // e.g. assetPath("fonts/font.ttf") -> <root>/assets/fonts/font.ttf
-    std::filesystem::path assetPath(const std::string& relative) const;
+    // Returns pointer to loaded texture, or nullptr if key was not loaded.
+    const sf::Texture* getTexture(const std::string& key) const;
 
-    // Writable data next to the executable, e.g. saveFilePath("best_score.txt").
-    static std::filesystem::path saveFilePath(const std::string& fileName);
+    // Loads all available Campus Quest sprites from assets/. Returns count of failed loads.
+    int loadCampusAssets();
 
-    // Project font first, then common system fonts. Returns false if nothing could be loaded.
-    bool loadFont(sf::Font& font) const;
-
-    // Cached texture (nearest-neighbour filtering for pixel art).
-    // Throws std::runtime_error with the full path if the file is missing or invalid.
-    const sf::Texture& texture(const std::string& relative);
+    const std::string& getLastError() const { return lastError_; }
 
 private:
-    static bool findAssetsFrom(std::filesystem::path dir, std::filesystem::path& rootOut);
+    static std::string resolveAssetPath(const std::string& relativePath);
 
-    std::filesystem::path root_;
-    bool found_;
-    std::map<std::string, sf::Texture> textures_;
+    std::unordered_map<std::string, sf::Texture> textures_;
+    std::string lastError_;
 };

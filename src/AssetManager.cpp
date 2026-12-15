@@ -1,113 +1,91 @@
 // AssetManager.cpp
 #include "AssetManager.h"
-#include <stdexcept>
-#include <system_error>
+#include <filesystem>
 #include <vector>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
-namespace fs = std::filesystem;
-
-fs::path AssetManager::executableDirectory() {
-#ifdef _WIN32
-    std::vector<wchar_t> buffer(1024);
-    for (;;) {
-        const DWORD n = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-        if (n == 0) break;
-        if (n < buffer.size()) {
-            return fs::path(std::wstring(buffer.data(), n)).parent_path();
-        }
-        if (buffer.size() > 32768) break;
-        buffer.resize(buffer.size() * 2);   // path was truncated, try a bigger buffer
+std::string AssetManager::resolveAssetPath(const std::string& relativePath) {
+    if (std::filesystem::exists(relativePath)) {
+        return relativePath;
     }
-#elif defined(__linux__)
-    std::error_code ec;
-    const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
-    if (!ec) return exe.parent_path();
-#endif
-    std::error_code ec2;
-    const fs::path cwd = fs::current_path(ec2);
-    return ec2 ? fs::path(".") : cwd;
-}
-
-bool AssetManager::findAssetsFrom(fs::path dir, fs::path& rootOut) {
-    std::error_code ec;
-    for (int level = 0; level <= 4 && !dir.empty(); ++level) {
-        if (fs::is_directory(dir / "assets", ec)) {
-            rootOut = dir;
-            return true;
-        }
-        const fs::path parent = dir.parent_path();
-        if (parent == dir) break;
-        dir = parent;
+    const std::string parentPath = "../" + relativePath;
+    if (std::filesystem::exists(parentPath)) {
+        return parentPath;
     }
-    return false;
+    return {};
 }
 
-AssetManager::AssetManager(fs::path startDir, bool searchWorkingDirectory) : root_(startDir), found_(false) {
-    if (findAssetsFrom(startDir, root_)) {
-        found_ = true;
-        return;
+bool AssetManager::loadTexture(const std::string& key, const std::string& relativePath, bool smooth) {
+    const std::string resolved = resolveAssetPath(relativePath);
+    if (resolved.empty()) {
+        lastError_ = "Missing asset: " + relativePath;
+        return false;
     }
-    if (searchWorkingDirectory) {
-        std::error_code ec;
-        const fs::path cwd = fs::current_path(ec);
-        if (!ec && findAssetsFrom(cwd, root_)) {
-            found_ = true;
-        }
+    sf::Texture tex;
+    if (!tex.loadFromFile(resolved)) {
+        lastError_ = "Failed to load texture: " + resolved;
+        return false;
     }
+    tex.setSmooth(smooth);
+    textures_[key] = std::move(tex);
+    return true;
 }
 
-fs::path AssetManager::assetPath(const std::string& relative) const {
-    return root_ / "assets" / relative;
+bool AssetManager::hasTexture(const std::string& key) const {
+    return textures_.find(key) != textures_.end();
 }
 
-fs::path AssetManager::saveFilePath(const std::string& fileName) {
-    return executableDirectory() / fileName;
+const sf::Texture* AssetManager::getTexture(const std::string& key) const {
+    const auto it = textures_.find(key);
+    if (it == textures_.end()) {
+        return nullptr;
+    }
+    return &it->second;
 }
 
-bool AssetManager::loadFont(sf::Font& font) const {
-    std::vector<fs::path> candidates = {
-        assetPath("fonts/font.ttf"),
-        "C:/Windows/Fonts/segoeui.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/Library/Fonts/Arial.ttf",
+int AssetManager::loadCampusAssets() {
+    struct Entry {
+        const char* key;
+        const char* path;
     };
-    std::error_code ec;
-    for (const fs::path& path : candidates) {
-        if (!fs::exists(path, ec)) {
-            continue;   // skip silently so SFML does not print errors for missing candidates
-        }
-        if (font.loadFromFile(path.string())) {
-            return true;
-        }
-    }
-    return false;
-}
+    const std::vector<Entry> entries = {
+        {"hero_walk",       "assets/characters/comsats_hero-walk-sheet_alpha.png"},
+        {"hero_dirs",       "assets/characters/comsats_hero-directions_alpha.png"},
+        {"hero_portrait",   "assets/characters/comsats_hero-portrait_alpha.png"},
+        {"main_gate",       "assets/landmarks/comsats_gate-main_alpha (1).png"},
+        {"logo_roundabout", "assets/landmarks/comsats_logo-roundabout_alpha.png"},
+        {"mosque",          "assets/landmarks/comsats_mosque-v1_alpha.png"},
+        {"ee_department",   "assets/buildings/comsats_candidate-1_alpha.png"},
+        {"physics_block",   "assets/buildings/comsats_physics-block-v1_alpha.png"},
+        {"cs_block",        "assets/buildings/comsats_cs-block-45deg_alpha.png"},
+        {"faculty_1",       "assets/buildings/comsats_faculty-block1-45deg_alpha.png"},
+        {"faculty_2",       "assets/buildings/comsats_faculty-block2-45deg_alpha.png"},
+        {"student_centre",  "assets/buildings/old_cafe_45deg_alpha.png"},
+        {"library",         "assets/buildings/comsats_library-building-v2_alpha.png"},
+        {"solar_parking",   "assets/landmarks/comsats_solar-parking-shed_alpha.png"},
+        {"stairs_front",    "assets/buildings/comsats_physics-ee-stairs-front_alpha.png"},
+        {"big_lawn",        "assets/environment/comsats_big-lawn-meadow_alpha.png"},
+        {"ee_lawn",         "assets/environment/comsats_ee-lawn-compound_alpha.png"},
+        {"central_gardens", "assets/environment/comsats_central-garden-beds_alpha.png"},
+        {"trees_pack",      "assets/environment/comsats_right-trees-pack_alpha.png"},
+        {"props_pack",      "assets/environment/comsats_garden-props-pack_alpha.png"},
+        {"map_board",       "assets/environment/comsats_campus-map-board_alpha.png"},
+        {"shelter_fence",   "assets/environment/comsats_right-shelter-fence_alpha.png"},
+        {"items_gear",      "assets/items/comsats_collectibles-campus-gear_alpha.png"},
+        {"menu_map",        "assets/ui/comsats_full-map-topview-v1_alpha.png"},
+        {"lush_trees",      "assets/environment/comsats_cafes-and-lush-trees_alpha.png"},
+        {"items_tools",     "assets/items/comsats_collectibles-tools-clues_alpha.png"},
+        {"npc_pair_1",      "assets/characters/comsats_npc-pair-1_alpha.png"},
+        {"npc_pair_2",      "assets/characters/comsats_npc-pair-2_alpha.png"},
+        {"npc_pair_3",      "assets/characters/comsats_npc-pair-3_alpha.png"},
+        {"npc_pair_4",      "assets/characters/comsats_npc-pair-4_alpha.png"},
+        {"npc_pair_5",      "assets/characters/comsats_npc-pair-5_alpha.png"},
+    };
 
-const sf::Texture& AssetManager::texture(const std::string& relative) {
-    const auto cached = textures_.find(relative);
-    if (cached != textures_.end()) {
-        return cached->second;
+    int failed = 0;
+    for (const auto& e : entries) {
+        if (!loadTexture(e.key, e.path)) {
+            ++failed;
+        }
     }
-    const fs::path path = assetPath(relative);
-    std::error_code ec;
-    if (!fs::exists(path, ec)) {
-        throw std::runtime_error("Missing asset: " + path.string());
-    }
-    sf::Texture loaded;
-    if (!loaded.loadFromFile(path.string())) {
-        throw std::runtime_error("Could not load image: " + path.string());
-    }
-    loaded.setSmooth(false);   // pixel art must not be blurred
-    return textures_.emplace(relative, std::move(loaded)).first->second;
+    return failed;
 }

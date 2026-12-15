@@ -1,63 +1,82 @@
 // Camera.cpp
 #include "Camera.h"
 #include <algorithm>
-#include <cmath>
-#include <stdexcept>
 
-Camera::Camera(sf::Vector2f viewSize, const sf::FloatRect& worldBounds, float smoothing)
-    : view_(sf::FloatRect(0.f, 0.f, viewSize.x, viewSize.y)),
-      world_(worldBounds),
-      center_(viewSize.x / 2.f, viewSize.y / 2.f),
-      smoothing_(smoothing) {
-    if (viewSize.x <= 0.f || viewSize.y <= 0.f || smoothing <= 0.f) {
-        throw std::invalid_argument("Camera: view size and smoothing must be positive");
+Camera::Camera(sf::Vector2f viewSize, const sf::FloatRect& worldBounds, float lerpSpeed)
+    : worldBounds_(worldBounds),
+      baseSize_(viewSize),
+      lerpSpeed_(lerpSpeed > 0.f ? lerpSpeed : 8.f),
+      zoom_(1.f) {
+    view_.setSize(viewSize);
+    centerOn(sf::Vector2f(worldBounds.left + worldBounds.width / 2.f,
+                          worldBounds.top + worldBounds.height / 2.f));
+}
+
+void Camera::setWorldBounds(const sf::FloatRect& bounds) {
+    worldBounds_ = bounds;
+    centerOn(view_.getCenter());
+}
+
+void Camera::setViewSize(sf::Vector2f viewSize) {
+    baseSize_ = viewSize;
+    applyZoom();
+}
+
+void Camera::setViewport(const sf::FloatRect& viewport) {
+    view_.setViewport(viewport);
+}
+
+void Camera::setZoom(float zoom) {
+    zoom_ = std::clamp(zoom, 0.42f, 1.85f);
+    applyZoom();
+}
+
+void Camera::adjustZoom(float factor) {
+    setZoom(zoom_ * factor);
+}
+
+void Camera::applyZoom() {
+    view_.setSize(baseSize_.x / zoom_, baseSize_.y / zoom_);
+    centerOn(view_.getCenter());
+}
+
+sf::Vector2f Camera::clampCenter(sf::Vector2f desired) const {
+    const sf::Vector2f size = view_.getSize();
+    const float halfW = size.x / 2.f;
+    const float halfH = size.y / 2.f;
+
+    float cx = desired.x;
+    if (worldBounds_.width <= size.x) {
+        cx = worldBounds_.left + worldBounds_.width / 2.f;
+    } else {
+        cx = std::clamp(cx, worldBounds_.left + halfW, worldBounds_.left + worldBounds_.width - halfW);
     }
-    center_ = clampCenter(center_);
-    refreshView();
+
+    float cy = desired.y;
+    if (worldBounds_.height <= size.y) {
+        cy = worldBounds_.top + worldBounds_.height / 2.f;
+    } else {
+        cy = std::clamp(cy, worldBounds_.top + halfH, worldBounds_.top + worldBounds_.height - halfH);
+    }
+
+    return sf::Vector2f(cx, cy);
 }
 
-sf::Vector2f Camera::clampCenter(sf::Vector2f c) const {
-    const sf::Vector2f half = view_.getSize() / 2.f;
-    auto clampAxis = [](float value, float low, float size, float halfView) {
-        const float lo = low + halfView;
-        const float hi = low + size - halfView;
-        if (lo > hi) return low + size / 2.f;   // world smaller than the view: centre it
-        return std::clamp(value, lo, hi);
-    };
-    return sf::Vector2f(clampAxis(c.x, world_.left, world_.width, half.x),
-                        clampAxis(c.y, world_.top, world_.height, half.y));
+void Camera::centerOn(sf::Vector2f target) {
+    view_.setCenter(clampCenter(target));
 }
 
-void Camera::refreshView() {
-    // snap to whole art pixels (the view size is a whole number of pixels)
-    view_.setCenter(std::round(center_.x), std::round(center_.y));
-}
-
-void Camera::setWorldBounds(const sf::FloatRect& worldBounds) {
-    world_ = worldBounds;
-    center_ = clampCenter(center_);
-    refreshView();
-}
-
-void Camera::snapTo(sf::Vector2f target) {
-    center_ = clampCenter(target);
-    refreshView();
-}
-
-void Camera::update(sf::Vector2f target, float dt) {
+void Camera::follow(sf::Vector2f target, float dt) {
     if (dt <= 0.f) {
         return;
     }
-    // frame-rate independent exponential smoothing
-    const float alpha = 1.f - std::exp(-smoothing_ * dt);
-    const sf::Vector2f goal = clampCenter(target);
-    center_ += (goal - center_) * alpha;
-    center_ = clampCenter(center_);
-    refreshView();
+    const float t = std::min(1.f, lerpSpeed_ * dt);
+    const sf::Vector2f current = view_.getCenter();
+    const sf::Vector2f blended(current.x + (target.x - current.x) * t,
+                               current.y + (target.y - current.y) * t);
+    view_.setCenter(clampCenter(blended));
 }
 
-sf::FloatRect Camera::getVisibleArea() const {
-    const sf::Vector2f size = view_.getSize();
-    const sf::Vector2f c = view_.getCenter();
-    return sf::FloatRect(c.x - size.x / 2.f, c.y - size.y / 2.f, size.x, size.y);
+void Camera::pan(sf::Vector2f delta) {
+    centerOn(view_.getCenter() + delta);
 }

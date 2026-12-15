@@ -1,36 +1,43 @@
 // Camera.h
-// Follows a target inside the world with smooth movement. The view is clamped to the world
-// bounds and snapped to whole art pixels so pixel art does not shimmer while scrolling.
+// Wraps sf::View to follow the player smoothly, support zoom/pan/overview modes,
+// and stay clamped inside the campus bounds.
 #pragma once
 #include <SFML/Graphics.hpp>
 
 class Camera {
 public:
-    // viewSize and worldBounds are in world (art) pixels.
-    Camera(sf::Vector2f viewSize, const sf::FloatRect& worldBounds, float smoothing = 8.f);
+    Camera(sf::Vector2f viewSize, const sf::FloatRect& worldBounds, float lerpSpeed = 8.f);
 
-    void setWorldBounds(const sf::FloatRect& worldBounds);   // re-clamps the current position
-    void snapTo(sf::Vector2f target);                         // jump instantly (scene start)
-    void update(sf::Vector2f target, float dt);               // smooth follow, dt in seconds
+    // Immediately snaps the camera to target (clamped to world bounds).
+    void centerOn(sf::Vector2f target);
 
-    // Screen area the view is drawn into, as fractions of the window (0..1), like sf::View.
-    void setViewport(const sf::FloatRect& ratios) { view_.setViewport(ratios); }
+    // Smoothly moves the camera toward target (clamped to world bounds).
+    void follow(sf::Vector2f target, float dt);
 
-    // Applies the camera view; call resetView() before drawing screen-space UI.
-    void apply(sf::RenderTarget& target) const { target.setView(view_); }
-    static void resetView(sf::RenderTarget& target) { target.setView(target.getDefaultView()); }
+    // Moves camera freely by delta (clamped to world bounds).
+    void pan(sf::Vector2f delta);
 
+    void setWorldBounds(const sf::FloatRect& bounds);
+    void setViewSize(sf::Vector2f viewSize);
+    void setViewport(const sf::FloatRect& viewport);
+
+    // Zoom > 1.0 zooms in (smaller world view); zoom < 1.0 zooms out (wider campus view).
+    void setZoom(float zoom);
+    void adjustZoom(float factor);
+    float getZoom() const { return zoom_; }
+
+    const sf::View& getView() const { return view_; }
     sf::Vector2f getCenter() const { return view_.getCenter(); }
     sf::Vector2f getViewSize() const { return view_.getSize(); }
-    sf::FloatRect getVisibleArea() const;
-    const sf::View& getView() const { return view_; }
+    sf::Vector2f getBaseViewSize() const { return baseSize_; }
 
 private:
-    sf::Vector2f clampCenter(sf::Vector2f center) const;
-    void refreshView();
+    sf::Vector2f clampCenter(sf::Vector2f desired) const;
+    void applyZoom();
 
     sf::View view_;
-    sf::FloatRect world_;
-    sf::Vector2f center_;   // exact (unrounded) centre
-    float smoothing_;
+    sf::FloatRect worldBounds_;
+    sf::Vector2f baseSize_;
+    float lerpSpeed_;
+    float zoom_;
 };
