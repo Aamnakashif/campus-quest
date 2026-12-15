@@ -1,30 +1,44 @@
 @echo off
-rem Builds Campus Quest and the unit tests with g++ (WinLibs MinGW-w64) and SFML 2.6.2.
-rem If SFML is installed somewhere else, run:  set SFML_DIR=D:\path\to\SFML-2.6.2   before this script.
-setlocal
-if "%SFML_DIR%"=="" set SFML_DIR=C:\SFML-2.6.2
+REM Builds Campus Quest with g++ (MinGW 13.1.0) and SFML 2.6.2.
+REM Change SFML below if you extracted SFML somewhere else.
+set SFML=C:\SFML-2.6.2
+if exist "C:\Qt\Tools\mingw1310_64\bin\g++.exe" set "PATH=C:\Qt\Tools\mingw1310_64\bin;%PATH%"
+
 if not exist build mkdir build
 
-set CORE=src\Area.cpp src\AssetManager.cpp src\Camera.cpp src\CampusMap.cpp src\Collectible.cpp src\Door.cpp src\LevelData.cpp src\Player.cpp src\PointItem.cpp src\ScoreManager.cpp src\TimeBonus.cpp
-set FLAGS=-std=c++17 -O2 -Wall -Wextra -Iinclude -I"%SFML_DIR%\include"
-set LIBS=-L"%SFML_DIR%\lib" -lsfml-graphics -lsfml-window -lsfml-system
+g++ -std=c++17 -Wall -Wextra -Iinclude -I%SFML%\include ^
+    src\main.cpp src\Game.cpp src\AssetManager.cpp src\Camera.cpp ^
+    src\Collectible.cpp src\PointItem.cpp src\TimeBonus.cpp ^
+    src\QuestItem.cpp src\QuestManager.cpp src\NPC.cpp src\RandomSpawnManager.cpp ^
+    src\ScoreManager.cpp src\CampusMap.cpp src\Player.cpp src\LevelData.cpp ^
+    -o build\CampusQuest.exe -L%SFML%\lib -lsfml-graphics -lsfml-window -lsfml-system -mwindows
+if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 
-g++ %FLAGS% %CORE% src\Game.cpp src\main.cpp -o build\CampusQuest.exe %LIBS%
-if errorlevel 1 goto :fail
-g++ %FLAGS% %CORE% tests\test_logic.cpp -o build\logic_tests.exe %LIBS%
-if errorlevel 1 goto :fail
+g++ -std=c++17 -Wall -Wextra -Iinclude -I%SFML%\include ^
+    tests\test_logic.cpp src\AssetManager.cpp src\Camera.cpp ^
+    src\Collectible.cpp src\PointItem.cpp src\TimeBonus.cpp ^
+    src\QuestItem.cpp src\QuestManager.cpp src\NPC.cpp src\RandomSpawnManager.cpp ^
+    src\ScoreManager.cpp src\CampusMap.cpp src\Player.cpp src\LevelData.cpp ^
+    -o build\logic_tests.exe -L%SFML%\lib -lsfml-graphics -lsfml-window -lsfml-system
+if errorlevel 1 (echo TEST BUILD FAILED & exit /b 1)
 
-copy /Y "%SFML_DIR%\bin\sfml-graphics-2.dll" build\ >nul
-copy /Y "%SFML_DIR%\bin\sfml-window-2.dll" build\ >nul
-copy /Y "%SFML_DIR%\bin\sfml-system-2.dll" build\ >nul
-rem The SFML DLLs and the game need the MinGW runtime DLLs; copy them from the compiler folder
-rem so the game also starts on a PC that has no MinGW on its PATH.
-for /f "delims=" %%i in ('where g++') do set "GPPDIR=%%~dpi" & goto :copyruntime
-:copyruntime
-for %%d in (libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll) do if exist "%GPPDIR%%%d" copy /Y "%GPPDIR%%%d" build\ >nul
-echo Build OK. Run build\CampusQuest.exe or build\logic_tests.exe
-exit /b 0
+copy /Y %SFML%\bin\sfml-graphics-2.dll build\ >nul
+copy /Y %SFML%\bin\sfml-window-2.dll   build\ >nul
+copy /Y %SFML%\bin\sfml-system-2.dll   build\ >nul
 
-:fail
-echo Build FAILED.
-exit /b 1
+REM Copy the MinGW C++ runtime next to the exe so it also runs outside a dev shell.
+if exist "C:\Qt\Tools\mingw1310_64\bin\libstdc++-6.dll" (
+    copy /Y "C:\Qt\Tools\mingw1310_64\bin\libstdc++-6.dll" build\ >nul
+    copy /Y "C:\Qt\Tools\mingw1310_64\bin\libgcc_s_seh-1.dll" build\ >nul
+    copy /Y "C:\Qt\Tools\mingw1310_64\bin\libwinpthread-1.dll" build\ >nul
+) else (
+    for %%D in (libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll) do (
+        for /f "delims=" %%P in ('g++ --print-file-name=%%D') do (
+            if not "%%P"=="%%D" copy /Y "%%P" build\ >nul
+        )
+    )
+)
+
+echo BUILD OK
+echo   Run the game : build\CampusQuest.exe
+echo   Run the tests: build\logic_tests.exe

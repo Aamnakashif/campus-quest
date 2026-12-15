@@ -1,17 +1,17 @@
-# build output
-build/
+﻿# Build outputs (keep only final distributable in build/)
+build/*
+!build/CampusQuest_final.exe
+!build/CampusQuest.exe
+!build/sfml-graphics-2.dll
+!build/sfml-system-2.dll
+!build/sfml-window-2.dll
+!build/libgcc_s_seh-1.dll
+!build/libstdc++-6.dll
+!build/libwinpthread-1.dll
+
+cmake-build-*/
 *.o
-*.exe
-*.dll
-
-# runtime / test files
+*.obj
 best_score.txt
-test_best_score.tmp
-
-# editor
-.vscode/*
-!.vscode/tasks.json
-!.vscode/launch.json
-
-# large reference photos (kept locally, never shipped with the game)
-references/
+*.tmp
+.vs/
