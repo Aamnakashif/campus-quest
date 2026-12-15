@@ -1,5 +1,5 @@
 // LevelData.h
-// Data for the first level: where the player starts and where every item is placed.
+// Data for the COMSATS level: where the player starts and where every item is placed.
 // Keeping this in one place makes it easy to change the level without touching the classes.
 #pragma once
 #include <memory>
@@ -7,10 +7,13 @@
 #include <SFML/System/Vector2.hpp>
 #include "Collectible.h"
 
-namespace LevelData {
-    constexpr float ROUND_SECONDS = 90.f;
-    const sf::Vector2f PLAYER_START(512.f, 670.f);
+class CampusMap;
 
-    // Creates the 8 point items + 2 time bonuses. Ownership goes to the caller.
-    std::vector<std::unique_ptr<Collectible>> makeDefaultCollectibles();
+namespace LevelData {
+    constexpr float ROUND_SECONDS = 60.f;
+    const sf::Vector2f PLAYER_START(2220.f, 750.f);
+
+    // Creates exactly four required time bonuses and four locked quest items.
+    // Locations are randomized from the finalized campus spawn pool each round.
+    std::vector<std::unique_ptr<Collectible>> makeDefaultCollectibles(const CampusMap& map);
 }
